@@ -1,0 +1,313 @@
+import random
+
+# ==========================================
+# 1. 20 格大富翁地圖設定 (索引 0 ~ 19)
+# ==========================================
+board = [
+    "起點", "普通格", "機會", "風火輪(前進3格)", "任意門A",
+    "許願池", "普通格", "命運", "香蕉皮(後退2格)", "時間暫停",
+    "普通格", "機會", "許願池", "普通格", "任意門B",
+    "命運", "陷阱(後退3格)", "風火輪(前進3格)", "普通格", "終點前衝刺(前進2格)"
+]
+BOARD_SIZE = len(board)
+
+def advance_position(name, pos, laps, steps):
+    """統一處理角色前進與跨越起點計算圈數的函式"""
+    pos += steps
+    if pos >= BOARD_SIZE:
+        laps += pos // BOARD_SIZE
+        pos %= BOARD_SIZE
+        print(f"   🎉 {name} 經過起點！目前完成 {laps} 圈！")
+    return pos, laps
+
+def trigger_tile_event(who, p_pos, p_laps, c_pos, c_laps, skills, status_effects):
+    """
+    處理踩到特殊格子的事件
+    who: "player" 或 "computer"
+    """
+    if who == "player":
+        name, pos, laps = "玩家", p_pos, p_laps
+        opponent = "computer"
+    else:
+        name, pos, laps = "電腦", c_pos, c_laps
+        opponent = "player"
+
+    tile = board[pos]
+    print(f"📍 {name} 停在了第 {pos} 格：【{tile}】")
+
+    # --- 固定效果格 ---
+    if tile == "風火輪(前進3格)":
+        print("   🔥 腳踏風火輪！額外衝刺前進 3 格！")
+        pos, laps = advance_position(name, pos, laps, 3)
+
+    elif tile == "終點前衝刺(前進2格)":
+        print("   🚀 看到終點線了！全力衝刺前進 2 格！")
+        pos, laps = advance_position(name, pos, laps, 2)
+
+    elif tile == "香蕉皮(後退2格)":
+        print("   🍌 踩到香蕉皮滑倒！倒退 2 格！")
+        pos = max(0, pos - 2)
+
+    elif tile == "陷阱(後退3格)":
+        print("   🕸️ 掉進獵人陷阱！辛苦爬出來，倒退 3 格！")
+        pos = max(0, pos - 3)
+
+    elif tile == "任意門A":
+        print("   🚪 踏入【任意門A】！空間扭曲，瞬間傳送到第 14 格【任意門B】！")
+        pos = 14
+
+    elif tile == "任意門B":
+        print("   🌀 誤入【任意門B】！時空錯亂，被傳送回第 4 格【任意門A】！")
+        pos = 4
+
+    elif tile == "時間暫停":
+        # 設定為 2，因為本回合結束會先扣 1，留 1 給下回合生效
+        status_effects[opponent]["freeze"] = 2
+        if who == "player":
+            print("   ⏱️ 發動【時間暫停】！電腦下回合就算贏了也會被定身無法前進！")
+        else:
+            print("   ⏱️ 電腦發動【時間暫停】！你下回合就算贏了也會被定身無法前進！")
+
+    elif tile == "許願池":
+        print("   ⛲ 【許願池】獲得神聖祝福，穩定前進 2 格！")
+        pos, laps = advance_position(name, pos, laps, 2)
+
+    # --- 隨機事件格：機會 ---
+    elif tile == "機會":
+        event = random.choice(["super_boost", "recover_skill", "swap"])
+        if event == "super_boost":
+            print("   🍀 【機會】撿到加速推進器，一口氣前進 4 格！")
+            pos, laps = advance_position(name, pos, laps, 4)
+
+        elif event == "recover_skill":
+            if who == "player":
+                used_skills = [k for k, v in skills.items() if not v["available"]]
+                if used_skills:
+                    recovered = random.choice(used_skills)
+                    skills[recovered]["available"] = True
+                    print(f"   ✨ 【機會】幸運女神眷顧！重新獲得技能【{recovered}】！")
+                else:
+                    print("   ✨ 【機會】技能都還沒用過，改為額外前進 2 格！")
+                    pos, laps = advance_position(name, pos, laps, 2)
+            else:
+                print("   ✨ 【機會】電腦獲得神秘力量，額外前進 2 格！")
+                pos, laps = advance_position(name, pos, laps, 2)
+
+        elif event == "swap":
+            print("   🔄 【機會】觸發「乾坤大挪移」！玩家與電腦交換當前所在格子！")
+            if who == "player":
+                pos, c_pos = c_pos, pos
+            else:
+                pos, p_pos = p_pos, pos
+            print(f"   👉 交換後位置：玩家在第 {pos if who=='player' else p_pos} 格，電腦在第 {c_pos if who=='player' else pos} 格！")
+
+    # --- 隨機事件格：命運 ---
+    elif tile == "命運":
+        event = random.choice(["storm", "mud_swamp", "lucky_step"])
+        if event == "storm":
+            print("   ⚡ 【命運】遭遇超級暴風雨，被吹退 3 格！")
+            pos = max(0, pos - 3)
+        elif event == "mud_swamp":
+            print("   🐢 【命運】陷入泥沼，下回合移動力減半（本回合先退 1 格）！")
+            pos = max(0, pos - 1)
+            status_effects[who]["slow"] = 2  # 本回合結束扣 1，下回合生效
+        elif event == "lucky_step":
+            print("   🌈 【命運】雨過天晴看見彩虹，心情大好前進 1 格！")
+            pos, laps = advance_position(name, pos, laps, 1)
+
+    if who == "player":
+        p_pos, p_laps = pos, laps
+    else:
+        c_pos, c_laps = pos, laps
+
+    return p_pos, p_laps, c_pos, c_laps
+
+
+# ==========================================
+# 2. 遊戲初始化與規則說明
+# ==========================================
+print("=== 🎲 歡迎來到【20格豪華版：大富翁雙骰技能大對決】！ 🎲 ===")
+print("【遊戲規則】")
+print(f"1. 地圖共有 {BOARD_SIZE} 格，包含任意門、時間暫停、機會與命運等特殊事件！")
+print("2. 每回合比大小或豹子，【贏家】可依自己的骰子總和前進，率先繞行【 2 圈】奪冠！")
+print("3. 4種幸運骰子技能（每場限啟動 1 次，啟動後持續數回合）：")
+print("   - [1. 魔法紫] (持續3回合)：玩家一顆骰子保證 6 點，另一顆隨機。")
+print("   - [2. 星空藍] (持續1回合)：玩家必定擲出豹子（點數隨機）。")
+print("   - [3. 勇氣紅] (持續1回合)：若電腦獲勝，抵銷該勝場，電腦不前進。")
+print("   - [4. 幸運金] (持續3回合)：電腦若擲出豹子，持續重擲直到不是豹子。\n")
+
+p_pos, p_laps = 0, 0
+c_pos, c_laps = 0, 0
+round_num = 1
+
+# 統一管理負面狀態（剩餘有效回合數）
+status_effects = {
+    "player": {"freeze": 0, "slow": 0},
+    "computer": {"freeze": 0, "slow": 0}
+}
+
+skills = {
+    "魔法紫": {"available": True, "turns": 0, "duration": 3},
+    "星空藍": {"available": True, "turns": 0, "duration": 1},
+    "勇氣紅": {"available": True, "turns": 0, "duration": 1},
+    "幸運金": {"available": True, "turns": 0, "duration": 3}
+}
+
+# ==========================================
+# 3. 遊戲主迴圈（任一方達 2 圈結束）
+# ==========================================
+while p_laps < 2 and c_laps < 2:
+    print(f"================ 第 {round_num} 回合 ================")
+    print(f"📊 目前戰況 -> 玩家：第 {p_laps} 圈 (第 {p_pos} 格：【{board[p_pos]}】)")
+    print(f"               電腦：第 {c_laps} 圈 (第 {c_pos} 格：【{board[c_pos]}】)")
+
+    # 顯示狀態警告
+    if status_effects["player"]["freeze"] > 0:
+        print("❄️ 【警告】你正處於「時間暫停」狀態，本回合就算贏了也無法前進！")
+    if status_effects["player"]["slow"] > 0:
+        print("🐢 【警告】你正處於「泥沼減速」狀態，本回合前進步數減半！")
+    if status_effects["computer"]["freeze"] > 0:
+        print("❄️ 【狀態】電腦正處於「時間暫停」狀態，本回合無法前進！")
+    if status_effects["computer"]["slow"] > 0:
+        print("🐢 【狀態】電腦正處於「泥沼減速」狀態，本回合前進步數減半！")
+
+    # 顯示目前正在生效中的技能
+    active_list = [f"{k}(剩{v['turns']}回合)" for k, v in skills.items() if v["turns"] > 0]
+    if active_list:
+        print(f"🔥 生效中技能：{', '.join(active_list)}")
+
+    # --- 技能選擇階段 ---
+    avail_list = [k for k, v in skills.items() if v["available"]]
+    if avail_list:
+        print("\n🎒 可啟動的幸運骰子技能：")
+        skill_names = list(skills.keys())
+        for idx, name in enumerate(skill_names, 1):
+            status = "可使用" if skills[name]["available"] else "已使用"
+            print(f"   {idx}. {name} ({status})")
+
+        choice = input("請輸入技能編號啟動（直接按 Enter 跳過並擲骰）：")
+        if choice in ["1", "2", "3", "4"]:
+            selected_name = skill_names[int(choice) - 1]
+            if skills[selected_name]["available"]:
+                skills[selected_name]["available"] = False
+                skills[selected_name]["turns"] = skills[selected_name]["duration"]
+                print(f"✨ 成功啟動【{selected_name}】！效果持續 {skills[selected_name]['duration']} 回合！")
+            else:
+                print("⚠️ 該技能已經使用過了，本回合未啟動新技能。")
+        elif choice != "":
+            print("⚠️ 無效輸入，直接進入擲骰階段。")
+    else:
+        input("\n請按 Enter 鍵擲出你的骰子...")
+
+    # --- 擲骰子與技能效果套用 ---
+    if skills["星空藍"]["turns"] > 0:
+        val = random.randint(1, 6)
+        p_dice1, p_dice2 = val, val
+        print("🌌 【星空藍】發動！星辰之力匯聚，必定擲出豹子！")
+    elif skills["魔法紫"]["turns"] > 0:
+        p_dice1 = 6
+        p_dice2 = random.randint(1, 6)
+        print("🔮 【魔法紫】發動！第一顆骰子鎖定為 6 點！")
+    else:
+        p_dice1 = random.randint(1, 6)
+        p_dice2 = random.randint(1, 6)
+
+    p_total = p_dice1 + p_dice2
+
+    c_dice1 = random.randint(1, 6)
+    c_dice2 = random.randint(1, 6)
+
+    if skills["幸運金"]["turns"] > 0:
+        while c_dice1 == c_dice2:
+            print(f"🪙 【幸運金】發動！電腦原本擲出豹子 [{c_dice1}][{c_dice2}]，強制重擲！")
+            c_dice1 = random.randint(1, 6)
+            c_dice2 = random.randint(1, 6)
+
+    c_total = c_dice1 + c_dice2
+
+    print(f"\n🎲 你擲出了：[{p_dice1}] 和 [{p_dice2}]，總點數為 {p_total}")
+    print(f"🤖 電腦擲出了：[{c_dice1}] 和 [{c_dice2}]，總點數為 {c_total}")
+
+    # --- 豹子偵測與勝負判斷 ---
+    p_is_baozi = (p_dice1 == p_dice2)
+    c_is_baozi = (c_dice1 == c_dice2)
+
+    if p_is_baozi:
+        print("💥 哇！你擲出了【豹子】！")
+    if c_is_baozi:
+        print("💥 注意！電腦擲出了【豹子】！")
+
+    winner = "tie"
+    if p_is_baozi and not c_is_baozi:
+        print(">>> 豹子通殺！這回合你贏了！")
+        winner = "player"
+    elif c_is_baozi and not p_is_baozi:
+        print(">>> 電腦豹子通殺！這回合電腦贏了！")
+        winner = "computer"
+    else:
+        if p_total > c_total:
+            print(">>> 你的總點數比較大，這回合你贏了！")
+            winner = "player"
+        elif p_total < c_total:
+            print(">>> 電腦的總點數比較大，這回合電腦贏了！")
+            winner = "computer"
+        else:
+            print(">>> 雙方點數一樣，這回合平手！雙方皆不移動。")
+
+    # --- 地圖移動與事件結算 ---
+    if winner == "player":
+        if status_effects["player"]["freeze"] > 0:
+            print("❄️ 你受到【時間暫停】影響，本回合無法移動！")
+        else:
+            steps = p_total
+            if status_effects["player"]["slow"] > 0:
+                steps = max(1, steps // 2)
+                print(f"🐢 受到泥沼影響，移動力減半！實際前進 {steps} 格！")
+            else:
+                print(f"🏃 玩家前進 {steps} 格！")
+            p_pos, p_laps = advance_position("玩家", p_pos, p_laps, steps)
+            if p_laps < 2:
+                p_pos, p_laps, c_pos, c_laps = trigger_tile_event(
+                    "player", p_pos, p_laps, c_pos, c_laps, skills, status_effects
+                )
+
+    elif winner == "computer":
+        if skills["勇氣紅"]["turns"] > 0:
+            print("🛡️ 【勇氣紅】發動！成功抵銷電腦的勝場，電腦本回合無法前進！")
+        elif status_effects["computer"]["freeze"] > 0:
+            print("❄️ 電腦受到【時間暫停】影響，本回合無法移動！")
+        else:
+            steps = c_total
+            if status_effects["computer"]["slow"] > 0:
+                steps = max(1, steps // 2)
+                print(f"🐢 電腦受到泥沼影響，移動力減半！實際前進 {steps} 格！")
+            else:
+                print(f"🤖 電腦前進 {steps} 格！")
+            c_pos, c_laps = advance_position("電腦", c_pos, c_laps, steps)
+            if c_laps < 2:
+                p_pos, p_laps, c_pos, c_laps = trigger_tile_event(
+                    "computer", p_pos, p_laps, c_pos, c_laps, skills, status_effects
+                )
+
+    # --- 回合結束清理狀態 ---
+    for role in ["player", "computer"]:
+        for effect in ["freeze", "slow"]:
+            if status_effects[role][effect] > 0:
+                status_effects[role][effect] -= 1
+
+    for k in skills:
+        if skills[k]["turns"] > 0:
+            skills[k]["turns"] -= 1
+
+    print("")
+    round_num += 1
+
+# ==========================================
+# 4. 最終結算
+# ==========================================
+print("==========================================")
+print("🏆 遊戲結束！最終結算 🏆")
+if p_laps >= 2:
+    print(f"🎊 恭喜你率先跑完 2 圈（最終停在第 {p_pos} 格），成為大富翁骰子王！")
+else:
+    print(f"💻 電腦率先跑完 2 圈（最終停在第 {c_pos} 格），下次再來挑戰吧！")
